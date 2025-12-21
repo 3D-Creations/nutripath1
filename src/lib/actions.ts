@@ -1,6 +1,7 @@
 'use server';
 
 import { getDietaryRecommendations } from '@/ai/flows/personalized-dietary-recommendations';
+import { identifyFoodFromImage, IdentifyFoodFromImageOutput } from '@/ai/flows/identify-food-from-image';
 import { z } from 'zod';
 
 const ActionStateSchema = z.object({
@@ -33,4 +34,17 @@ export async function getRecommendationsAction(
     console.error(error);
     return { error: 'Failed to generate recommendations. Please try again later.' };
   }
+}
+
+export async function identifyFoodAction(photoDataUri: string): Promise<{ data: IdentifyFoodFromImageOutput | null, error: string | null }> {
+    if (!photoDataUri) {
+        return { data: null, error: "No image provided." };
+    }
+    try {
+        const result = await identifyFoodFromImage({ photoDataUri });
+        return { data: result, error: null };
+    } catch (error) {
+        console.error(error);
+        return { data: null, error: "Could not identify food from image. Please try again." };
+    }
 }

@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { PlusCircle, Trash2 } from "lucide-react";
+import { PlusCircle, Trash2, Camera, Loader } from "lucide-react";
 import { format } from "date-fns";
 
 import { foodLogData } from "@/lib/data";
 import type { LoggedFood } from "@/lib/types";
+import { identifyFoodAction } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -53,7 +54,9 @@ type LogFormValues = z.infer<typeof logSchema>;
 
 export function DailyLog() {
   const [log, setLog] = useState<LoggedFood[]>(initialLog);
+  const [isIdentifying, setIsIdentifying] = useState(false);
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<LogFormValues>({
     resolver: zodResolver(logSchema),
@@ -67,6 +70,45 @@ export function DailyLog() {
       preparation: "",
     },
   });
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsIdentifying(true);
+    form.reset();
+
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = async () => {
+      const dataUri = reader.result as string;
+      const { data, error } = await identifyFoodAction(dataUri);
+
+      if (error || !data) {
+        toast({
+          variant: "destructive",
+          title: "Identification Failed",
+          description: error || "We couldn't identify the food in the image.",
+        });
+      } else {
+        form.setValue("name", data.name);
+        form.setValue("calories", data.calories);
+        form.setValue("protein", data.protein);
+        form.setValue("carbs", data.carbs);
+        form.setValue("fat", data.fat);
+        form.setValue("quantity", "1 serving");
+        toast({
+          title: "Food Identified!",
+          description: `We've filled in the details for ${data.name}. Please review and log.`,
+        });
+      }
+      setIsIdentifying(false);
+    };
+     // Reset file input to allow re-uploading the same file
+     if(fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
 
   const onSubmit: SubmitHandler<LogFormValues> = (data) => {
     const newLogEntry: LoggedFood = {
@@ -97,12 +139,35 @@ export function DailyLog() {
       <CardHeader>
         <CardTitle>Daily Food Log</CardTitle>
         <CardDescription>
-          Add the food you've eaten today.
+          Add the food you've eaten today. You can also upload a photo to automatically identify the food.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="mb-6">
+             <div className="mb-4">
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={fileInputRef}
+                onChange={handleImageUpload}
+                disabled={isIdentifying}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isIdentifying}
+              >
+                {isIdentifying ? (
+                  <Loader className="animate-spin" />
+                ) : (
+                  <Camera />
+                )}
+                {isIdentifying ? "Identifying Food..." : "Log with Photo"}
+              </Button>
+            </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
               <FormField
                 control={form.control}
@@ -193,7 +258,7 @@ export function DailyLog() {
                 )}
               />
             </div>
-            <Button type="submit" className="w-full sm:w-auto">
+            <Button type="submit" className="w-full sm:w-auto" disabled={isIdentifying}>
               <PlusCircle />
               Add to Log
             </Button>
