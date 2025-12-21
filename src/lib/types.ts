@@ -11,7 +11,6 @@ export type UserProfile = {
 };
 
 export type FoodItem = {
-  id: string;
   name: string;
   calories: number;
   protein: number;

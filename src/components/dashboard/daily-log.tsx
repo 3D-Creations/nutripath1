@@ -4,11 +4,11 @@ import { useState, useRef } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { PlusCircle, Trash2, Camera, Loader } from "lucide-react";
+import { PlusCircle, Trash2, Camera, Loader, ChefHat } from "lucide-react";
 import { format } from "date-fns";
 
 import { foodLogData } from "@/lib/data";
-import type { LoggedFood } from "@/lib/types";
+import type { LoggedFood, FoodItem } from "@/lib/types";
 import { identifyFoodAction } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +36,14 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 
 const todayStr = format(new Date(), "yyyy-MM-dd");
 const initialLog = foodLogData.filter((item) => item.date === todayStr);
@@ -55,6 +63,7 @@ type LogFormValues = z.infer<typeof logSchema>;
 export function DailyLog() {
   const [log, setLog] = useState<LoggedFood[]>(initialLog);
   const [isIdentifying, setIsIdentifying] = useState(false);
+  const [identifiedFoods, setIdentifiedFoods] = useState<FoodItem[]>([]);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -84,31 +93,57 @@ export function DailyLog() {
       const dataUri = reader.result as string;
       const { data, error } = await identifyFoodAction(dataUri);
 
-      if (error || !data) {
+      if (error || !data || !data.foodItems || data.foodItems.length === 0) {
         toast({
           variant: "destructive",
           title: "Identification Failed",
-          description: error || "We couldn't identify the food in the image.",
+          description: error || "We couldn't identify any food in the image.",
         });
-      } else {
-        form.setValue("name", data.name);
-        form.setValue("calories", data.calories);
-        form.setValue("protein", data.protein);
-        form.setValue("carbs", data.carbs);
-        form.setValue("fat", data.fat);
+      } else if (data.foodItems.length === 1) {
+        const food = data.foodItems[0];
+        form.setValue("name", food.name);
+        form.setValue("calories", food.calories);
+        form.setValue("protein", food.protein);
+        form.setValue("carbs", food.carbs);
+        form.setValue("fat", food.fat);
         form.setValue("quantity", "1 serving");
         toast({
           title: "Food Identified!",
-          description: `We've filled in the details for ${data.name}. Please review and log.`,
+          description: `We've filled in the details for ${food.name}. Please review and log.`,
+        });
+      } else {
+        setIdentifiedFoods(data.foodItems);
+        toast({
+          title: "Multiple Foods Identified!",
+          description: "Select the items you want to log from the list.",
         });
       }
       setIsIdentifying(false);
     };
-     // Reset file input to allow re-uploading the same file
      if(fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
+
+  const handleLogIdentifiedFood = (food: FoodItem) => {
+    const newLogEntry: LoggedFood = {
+      id: Date.now().toString() + food.name,
+      date: todayStr,
+      name: food.name,
+      quantity: "1 serving",
+      calories: food.calories,
+      protein: food.protein,
+      carbs: food.carbs,
+      fat: food.fat,
+      preparation: "Identified from image",
+    };
+    setLog((prev) => [...prev, newLogEntry]);
+    setIdentifiedFoods((prev) => prev.filter(f => f.name !== food.name));
+    toast({
+      title: "Food Logged",
+      description: `${food.name} has been added to your daily log.`,
+    });
+  }
 
   const onSubmit: SubmitHandler<LogFormValues> = (data) => {
     const newLogEntry: LoggedFood = {
@@ -135,177 +170,205 @@ export function DailyLog() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Daily Food Log</CardTitle>
-        <CardDescription>
-          Add the food you've eaten today. You can also upload a photo to automatically identify the food.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="mb-6">
-             <div className="mb-4">
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                ref={fileInputRef}
-                onChange={handleImageUpload}
-                disabled={isIdentifying}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isIdentifying}
-              >
-                {isIdentifying ? (
-                  <Loader className="animate-spin" />
-                ) : (
-                  <Camera />
-                )}
-                {isIdentifying ? "Identifying Food..." : "Log with Photo"}
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Daily Food Log</CardTitle>
+          <CardDescription>
+            Add the food you've eaten today. You can also upload a photo to automatically identify the food.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="mb-6">
+               <div className="mb-4">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  ref={fileInputRef}
+                  onChange={handleImageUpload}
+                  disabled={isIdentifying}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isIdentifying}
+                >
+                  {isIdentifying ? (
+                    <Loader className="animate-spin" />
+                  ) : (
+                    <Camera />
+                  )}
+                  {isIdentifying ? "Identifying Food..." : "Log with Photo"}
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Food Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., Apple" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="quantity"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Quantity</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., 1 medium" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="calories"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Calories</FormLabel>
+                      <FormControl>
+                        <Input type="number" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
+                  control={form.control}
+                  name="preparation"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Preparation</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., Raw" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="protein"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Protein (g)</FormLabel>
+                      <FormControl>
+                        <Input type="number" {...field} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="carbs"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Carbs (g)</FormLabel>
+                      <FormControl>
+                        <Input type="number" {...field} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="fat"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Fat (g)</FormLabel>
+                      <FormControl>
+                        <Input type="number" {...field} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+              </div>
+              <Button type="submit" className="w-full sm:w-auto" disabled={isIdentifying}>
+                <PlusCircle />
+                Add to Log
               </Button>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Food Name</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., Apple" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="quantity"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Quantity</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., 1 medium" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="calories"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Calories</FormLabel>
-                    <FormControl>
-                      <Input type="number" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-               <FormField
-                control={form.control}
-                name="preparation"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Preparation</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., Raw" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="protein"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Protein (g)</FormLabel>
-                    <FormControl>
-                      <Input type="number" {...field} />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="carbs"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Carbs (g)</FormLabel>
-                    <FormControl>
-                      <Input type="number" {...field} />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="fat"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Fat (g)</FormLabel>
-                    <FormControl>
-                      <Input type="number" {...field} />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-            </div>
-            <Button type="submit" className="w-full sm:w-auto" disabled={isIdentifying}>
-              <PlusCircle />
-              Add to Log
-            </Button>
-          </form>
-        </Form>
+            </form>
+          </Form>
 
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Food</TableHead>
-                <TableHead>Qty</TableHead>
-                <TableHead>Preparation</TableHead>
-                <TableHead className="text-right">Calories</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {log.length > 0 ? (
-                log.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.name}</TableCell>
-                    <TableCell>{item.quantity}</TableCell>
-                    <TableCell>{item.preparation}</TableCell>
-                    <TableCell className="text-right">{item.calories}</TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => deleteItem(item.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Food</TableHead>
+                  <TableHead>Qty</TableHead>
+                  <TableHead>Preparation</TableHead>
+                  <TableHead className="text-right">Calories</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {log.length > 0 ? (
+                  log.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">{item.name}</TableCell>
+                      <TableCell>{item.quantity}</TableCell>
+                      <TableCell>{item.preparation}</TableCell>
+                      <TableCell className="text-right">{item.calories}</TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => deleteItem(item.id)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center">
+                      No food logged for today.
                     </TableCell>
                   </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center">
-                    No food logged for today.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+      <Dialog open={identifiedFoods.length > 0} onOpenChange={() => setIdentifiedFoods([])}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Identified Foods</DialogTitle>
+            <DialogDescription>
+              We found multiple items in your photo. Click &apos;Log&apos; to add them to your daily log.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-4">
+            {identifiedFoods.map((food, index) => (
+              <div key={index} className="flex items-center justify-between p-2 rounded-md border">
+                <div>
+                  <h4 className="font-semibold">{food.name}</h4>
+                  <p className="text-sm text-muted-foreground">
+                    {food.calories} kcal, P: {food.protein}g, C: {food.carbs}g, F: {food.fat}g
+                  </p>
+                </div>
+                <Button size="sm" onClick={() => handleLogIdentifiedFood(food)}><ChefHat /> Log</Button>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIdentifiedFoods([])}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

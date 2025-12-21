@@ -20,12 +20,16 @@ const IdentifyFoodFromImageInputSchema = z.object({
 });
 export type IdentifyFoodFromImageInput = z.infer<typeof IdentifyFoodFromImageInputSchema>;
 
-const IdentifyFoodFromImageOutputSchema = z.object({
+const FoodItemSchema = z.object({
     name: z.string().describe('The name of the food identified in the image.'),
     calories: z.number().describe('The estimated number of calories for a typical serving of this food.'),
     protein: z.number().describe('The estimated grams of protein for a typical serving of this food.'),
     carbs: z.number().describe('The estimated grams of carbohydrates for a typical serving of this food.'),
     fat: z.number().describe('The estimated grams of fat for a typical serving of this food.'),
+});
+
+const IdentifyFoodFromImageOutputSchema = z.object({
+  foodItems: z.array(FoodItemSchema).describe("A list of food items identified in the image."),
 });
 export type IdentifyFoodFromImageOutput = z.infer<typeof IdentifyFoodFromImageOutputSchema>;
 
@@ -40,10 +44,12 @@ const prompt = ai.definePrompt({
   name: 'identifyFoodPrompt',
   input: {schema: IdentifyFoodFromImageInputSchema},
   output: {schema: IdentifyFoodFromImageOutputSchema},
-  prompt: `You are an expert nutritionist. Analyze the image of the food provided and identify it.
+  prompt: `You are an expert nutritionist. Analyze the image provided and identify all distinct food items present. If there are multiple items, list each one.
   
-  Provide your best estimate for the nutritional information for a standard serving of this food.
+  For each item, provide your best estimate for the nutritional information for a standard serving.
   
+  If the image contains only one food item, return a list with a single item.
+
   Food Photo: {{media url=photoDataUri}}`,
 });
 
