@@ -1,7 +1,7 @@
 'use client';
 import { HistoryCharts } from '@/components/history/history-charts';
 import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
-import { collection, limit, query, orderBy } from 'firebase/firestore';
+import { collection, query, orderBy, where } from 'firebase/firestore';
 import type { LoggedFood } from '@/lib/types';
 import { subDays, format } from 'date-fns';
 
