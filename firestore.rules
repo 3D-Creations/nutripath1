@@ -1,0 +1,189 @@
+/**
+ * This ruleset enforces a strict user-ownership model for a personalized nutrition
+ * tracking application. All user data, including profiles, food logs, and dietary
+ * recommendations, is private and accessible only to the authenticated user who owns it.
+ *
+ * Core Philosophy:
+ * The security model is built on the principle of least privilege. By default, all
+ * access is denied. Permissions are explicitly granted only to the owner of the data,
+ * ensuring strong user privacy. There is no concept of public or shared data in this model.
+ *
+ * Data Structure:
+ * All application data is hierarchically organized and nested under a top-level `/users`
+ * collection. Each user's data tree is keyed by their unique Firebase Authentication UID.
+ *   - /users/{userId} -> UserProfile
+ *   - /users/{userId}/foodLogs/{foodLogId} -> FoodLog
+ *   - /users/{userId}/foodLogs/{foodLogId}/foodItems/{foodItemId} -> FoodItem
+ *   - /users/{userId}/recommendations/{recommendationId} -> Recommendation
+ * This structure naturally isolates user data and simplifies security rules.
+ *
+ * Key Security Decisions:
+ * - User Isolation: A user can ONLY read or write data within their own document tree
+ *   (i.e., under `/users/{their-own-userId}`). Cross-user access is strictly prohibited.
+ * - No User Enumeration: Listing the top-level `/users` collection is disallowed to
+ *   prevent discovery of other users on the platform.
+ * - Denormalization for Security: Subcollection documents (like FoodLog and Recommendation)
+ *   contain a denormalized `userId` field. This allows for fast, efficient authorization
+ *   checks without needing to read parent documents, making the rules more performant
+ *   and secure.
+ * - Path and Data Consistency: Rules enforce that the `userId` in a document's data
+ *   matches the `userId` in the document's path, ensuring relational integrity.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the currently authenticated user is the owner of the resource.
+     * @param userId The UID of the user to check against.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Checks if the user is the owner AND the document already exists.
+     * This is a crucial check for all update and delete operations to prevent
+     * acting on non-existent documents.
+     * @param userId The UID of the user to check against.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    // --- Data Validation Helper Functions (Prototyping Mode) ---
+    // These functions only validate fields critical for authorization and relational integrity.
+    // They intentionally do NOT validate the full data shape to allow for rapid iteration.
+
+    /**
+     * Validates required ownership field for a new UserProfile.
+     */
+    function hasValidNewUserProfileData(userId) {
+      return request.resource.data.id == userId;
+    }
+
+    /**
+     * Ensures the ownership field of a UserProfile is immutable on update.
+     */
+    function isUserProfileImmutable() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Validates required ownership field for a new FoodLog.
+     */
+    function hasValidNewFoodLogData(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Ensures the ownership field of a FoodLog is immutable on update.
+     */
+    function isFoodLogImmutable() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+    
+    /**
+     * Validates required relational field for a new FoodItem.
+     */
+    function hasValidNewFoodItemData(foodLogId) {
+      return request.resource.data.foodLogId == foodLogId;
+    }
+
+    /**
+     * Ensures the relational field of a FoodItem is immutable on update.
+     */
+    function isFoodItemImmutable() {
+      return request.resource.data.foodLogId == resource.data.foodLogId;
+    }
+
+    /**
+     * Validates required ownership field for a new Recommendation.
+     */
+    function hasValidNewRecommendationData(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Ensures the ownership field of a Recommendation is immutable on update.
+     */
+    function isRecommendationImmutable() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Manages user profile documents.
+     * @path /users/{userId}
+     * @allow (create) An authenticated user can create their own profile document.
+     * @deny (create) An authenticated user cannot create a profile for another user.
+     * @principle Restricts access to a user's own data tree and allows self-creation.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false; // CRITICAL: Prevents listing all users of the app.
+      allow create: if isOwner(userId) && hasValidNewUserProfileData(userId);
+      allow update: if isExistingOwner(userId) && isUserProfileImmutable();
+      allow delete: if isExistingOwner(userId);
+      
+      /**
+       * @description Manages a user's collection of daily food logs.
+       * @path /users/{userId}/foodLogs/{foodLogId}
+       * @allow (list) An authenticated user can list their own food logs.
+       * @deny (get) An authenticated user cannot read a food log belonging to another user.
+       * @principle Enforces document ownership within a user's private subcollection.
+       */
+      match /foodLogs/{foodLogId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && hasValidNewFoodLogData(userId);
+        allow update: if isExistingOwner(userId) && isFoodLogImmutable();
+        allow delete: if isExistingOwner(userId);
+
+        /**
+         * @description Manages individual food items within a specific food log.
+         * @path /users/{userId}/foodLogs/{foodLogId}/foodItems/{foodItemId}
+         * @allow (create) An authenticated user can add a food item to their own food log.
+         * @deny (delete) An authenticated user cannot delete a food item from another user's log.
+         * @principle Secures nested subcollections by checking ownership at the parent level.
+         */
+        match /foodItems/{foodItemId} {
+          allow get: if isOwner(userId);
+          allow list: if isOwner(userId);
+          allow create: if isOwner(userId) && hasValidNewFoodItemData(foodLogId);
+          allow update: if isExistingOwner(userId) && isFoodItemImmutable();
+          allow delete: if isExistingOwner(userId);
+        }
+      }
+
+      /**
+       * @description Manages a user's collection of dietary recommendations.
+       * @path /users/{userId}/recommendations/{recommendationId}
+       * @allow (get) An authenticated user can read their own recommendations.
+       * @deny (list) An authenticated user cannot list recommendations for another user.
+       * @principle Enforces document ownership for a user's private data.
+       */
+      match /recommendations/{recommendationId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && hasValidNewRecommendationData(userId);
+        allow update: if isExistingOwner(userId) && isRecommendationImmutable();
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+  }
+}

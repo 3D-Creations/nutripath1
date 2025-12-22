@@ -1,0 +1,244 @@
+{
+  "entities": {
+    "UserProfile": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserProfile",
+      "type": "object",
+      "description": "Represents a user's profile, including dietary preferences, goals, and restrictions.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the UserProfile entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The user's full name."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "dietaryPreferences": {
+          "type": "string",
+          "description": "The user's dietary preferences (e.g., vegetarian, vegan, gluten-free)."
+        },
+        "goals": {
+          "type": "string",
+          "description": "The user's health and nutrition goals (e.g., weight loss, muscle gain)."
+        },
+        "restrictions": {
+          "type": "string",
+          "description": "Any dietary restrictions the user has (e.g., allergies)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email"
+      ]
+    },
+    "FoodLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "FoodLog",
+      "type": "object",
+      "description": "Represents a user's food log entry for a specific day.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the FoodLog entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N FoodLog)"
+        },
+        "date": {
+          "type": "string",
+          "description": "The date of the food log entry.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date"
+      ]
+    },
+    "FoodItem": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "FoodItem",
+      "type": "object",
+      "description": "Represents a specific food item consumed by a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the FoodItem entity."
+        },
+        "foodLogId": {
+          "type": "string",
+          "description": "Reference to FoodLog. (Relationship: FoodLog 1:N FoodItem)"
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the food item."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "The quantity of the food item consumed."
+        },
+        "preparationMethod": {
+          "type": "string",
+          "description": "How the food item was prepared (e.g., raw, cooked, fried)."
+        },
+        "calories": {
+          "type": "number",
+          "description": "The number of calories in the food item."
+        },
+        "protein": {
+          "type": "number",
+          "description": "The amount of protein in the food item."
+        },
+        "carbohydrates": {
+          "type": "number",
+          "description": "The amount of carbohydrates in the food item."
+        },
+        "fat": {
+          "type": "number",
+          "description": "The amount of fat in the food item."
+        }
+      },
+      "required": [
+        "id",
+        "foodLogId",
+        "name",
+        "quantity"
+      ]
+    },
+    "Recommendation": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Recommendation",
+      "type": "object",
+      "description": "Represents a dietary recommendation for a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Recommendation entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N Recommendation)"
+        },
+        "date": {
+          "type": "string",
+          "description": "The date the recommendation was generated.",
+          "format": "date-time"
+        },
+        "recommendationText": {
+          "type": "string",
+          "description": "The text of the dietary recommendation."
+        },
+        "rationale": {
+          "type": "string",
+          "description": "The rationale behind the dietary recommendation."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "recommendationText"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": {
+            "$ref": "#/backend/entities/UserProfile"
+          },
+          "description": "Stores user profile data. The document ID is the Firebase Auth UID. Provides user details, dietary preferences, and goals.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Auth UID of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/foodLogs/{foodLogId}",
+        "definition": {
+          "entityName": "FoodLog",
+          "schema": {
+            "$ref": "#/backend/entities/FoodLog"
+          },
+          "description": "Stores food log entries for a user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Auth UID of the user."
+            },
+            {
+              "name": "foodLogId",
+              "description": "Unique ID of the food log entry."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/foodLogs/{foodLogId}/foodItems/{foodItemId}",
+        "definition": {
+          "entityName": "FoodItem",
+          "schema": {
+            "$ref": "#/backend/entities/FoodItem"
+          },
+          "description": "Stores individual food items within a food log entry. Includes denormalized 'userId' and 'foodLogId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Auth UID of the user."
+            },
+            {
+              "name": "foodLogId",
+              "description": "Unique ID of the food log entry."
+            },
+            {
+              "name": "foodItemId",
+              "description": "Unique ID of the food item."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/recommendations/{recommendationId}",
+        "definition": {
+          "entityName": "Recommendation",
+          "schema": {
+            "$ref": "#/backend/entities/Recommendation"
+          },
+          "description": "Stores dietary recommendations for a user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The Firebase Auth UID of the user."
+            },
+            {
+              "name": "recommendationId",
+              "description": "Unique ID of the recommendation."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to provide a secure and scalable solution for NutriTrack, a personalized nutrition tracking and dietary recommendation application. The structure prioritizes authorization independence, clarity, and security, adhering to the principles of DBAC (Database-Based Access Control) and QAPs (Rules are not Filters).\n\n**Authorization Independence:** To avoid hierarchical authorization dependencies and enable atomic operations, the structure denormalizes authorization context. In this design, the userId is embedded in the FoodLog, FoodItem and Recommendation documents, facilitating simple security rules based solely on the `request.auth.uid` without needing to perform `get()` operations to verify ownership in parent documents.\n\n**Structural Segregation:** Documents with different access requirements are placed in separate collections or subcollections. User profiles are stored under `/users/{userId}`, ensuring private access. Food logs, food items, and recommendations are organized as subcollections under the respective user, reinforcing ownership.\n\n**Access Modeling:** Path-based ownership is used for private user data, and hierarchical paths are utilized for user-owned data. This approach ensures that security rules can be efficiently applied based on the path structure, minimizing the complexity of the rules.\n\n**QAPs Support:** The design supports secure `list` operations by ensuring all documents within a collection share the same security posture. For instance, listing food logs under `/users/{userId}/foodLogs` is secure because only the authenticated user (identified by `userId`) has access to these logs.\n\n**Additional Considerations:**\n\n*   Timestamps are used consistently to enable time-based queries and analysis.\n*   Explicit state modeling, if needed, could be implemented with a `status` field in the FoodLog or Recommendation documents to track their state (e.g., `DRAFT`, `FINAL`).\n\nThis structure facilitates the implementation of robust security rules that are easy to understand, debug, and maintain, enabling the NutriTrack application to securely manage user data and provide personalized dietary recommendations."
+  }
+}
