@@ -1,41 +1,67 @@
-import { Flame, Droplets, Beef, Wheat } from "lucide-react";
+'use client';
+
+import { Flame, Droplets, Beef, Wheat } from 'lucide-react';
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { DailyLog } from "@/components/dashboard/daily-log";
-import { foodLogData, recommendedDailyValues, userProfileData } from "@/lib/data";
+} from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { DailyLog } from '@/components/dashboard/daily-log';
+import { recommendedDailyValues } from '@/lib/data';
 import { format } from 'date-fns';
-import { MacroCharts } from "@/components/dashboard/macro-charts";
+import { MacroCharts } from '@/components/dashboard/macro-charts';
+import { useCollection, useFirebase } from '@/firebase';
+import { collection, query, where } from 'firebase/firestore';
+import type { LoggedFood } from '@/lib/types';
+import { useMemoFirebase } from '@/firebase/provider';
 
 export default function DashboardPage() {
-  const todayStr = format(new Date(), 'yyyy-MM-dd');
-  const todaysLog = foodLogData.filter(item => item.date === todayStr);
+  const { firestore, user, isUserLoading } = useFirebase();
 
-  const totals = todaysLog.reduce(
-    (acc, item) => {
-      acc.calories += item.calories;
-      acc.protein += item.protein;
-      acc.carbs += item.carbs;
-      acc.fat += item.fat;
-      return acc;
-    },
-    { calories: 0, protein: 0, carbs: 0, fat: 0 }
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+  const todaysLogQuery = useMemoFirebase(() => {
+    if (!firestore || !user?.uid) return null;
+    const foodLogsRef = collection(firestore, 'users', user.uid, 'foodLogs');
+    return query(foodLogsRef, where('date', '==', todayStr));
+  }, [firestore, user?.uid, todayStr]);
+
+  const { data: todaysLog, isLoading: isLogLoading } =
+    useCollection<LoggedFood>(todaysLogQuery);
+
+  const totals = useMemoFirebase(
+    () =>
+      todaysLog?.reduce(
+        (acc, item) => {
+          acc.calories += item.calories;
+          acc.protein += item.protein;
+          acc.carbs += item.carbs;
+          acc.fat += item.fat;
+          return acc;
+        },
+        { calories: 0, protein: 0, carbs: 0, fat: 0 }
+      ) || { calories: 0, protein: 0, carbs: 0, fat: 0 },
+    [todaysLog]
   );
 
-  const calorieProgress = (totals.calories / recommendedDailyValues.calories) * 100;
+  const calorieProgress =
+    (totals.calories / recommendedDailyValues.calories) * 100;
+
+  if (isUserLoading || isLogLoading) {
+    return <div>Loading...</div>;
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold tracking-tight">
-          Welcome back, {userProfileData.name.split(" ")[0]}!
+          Welcome back, {user?.displayName?.split(' ')[0] || 'User'}!
         </h1>
         <p className="text-muted-foreground">
-          Here's a summary of your nutrition for today, {format(new Date(), 'MMMM d, yyyy')}.
+          Here&apos;s a summary of your nutrition for today,{' '}
+          {format(new Date(), 'MMMM d, yyyy')}.
         </p>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -45,7 +71,9 @@ export default function DashboardPage() {
             <Flame className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totals.calories.toFixed(0)}</div>
+            <div className="text-2xl font-bold">
+              {totals.calories.toFixed(0)}
+            </div>
             <p className="text-xs text-muted-foreground">
               / {recommendedDailyValues.calories} kcal goal
             </p>
@@ -62,7 +90,10 @@ export default function DashboardPage() {
             <p className="text-xs text-muted-foreground">
               / {recommendedDailyValues.protein}g goal
             </p>
-            <Progress value={(totals.protein/recommendedDailyValues.protein)*100} className="mt-2 h-2" />
+            <Progress
+              value={(totals.protein / recommendedDailyValues.protein) * 100}
+              className="mt-2 h-2"
+            />
           </CardContent>
         </Card>
         <Card>
@@ -75,7 +106,10 @@ export default function DashboardPage() {
             <p className="text-xs text-muted-foreground">
               / {recommendedDailyValues.carbs}g goal
             </p>
-            <Progress value={(totals.carbs/recommendedDailyValues.carbs)*100} className="mt-2 h-2" />
+            <Progress
+              value={(totals.carbs / recommendedDailyValues.carbs) * 100}
+              className="mt-2 h-2"
+            />
           </CardContent>
         </Card>
         <Card>
@@ -85,15 +119,20 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totals.fat.toFixed(0)}g</div>
-            <p className="text-xs text-muted-foreground">/ {recommendedDailyValues.fat}g goal</p>
-            <Progress value={(totals.fat/recommendedDailyValues.fat)*100} className="mt-2 h-2" />
+            <p className="text-xs text-muted-foreground">
+              / {recommendedDailyValues.fat}g goal
+            </p>
+            <Progress
+              value={(totals.fat / recommendedDailyValues.fat) * 100}
+              className="mt-2 h-2"
+            />
           </CardContent>
         </Card>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
-          <DailyLog />
-          <MacroCharts log={todaysLog} />
+        <DailyLog log={todaysLog} />
+        <MacroCharts log={todaysLog || []} />
       </div>
     </div>
   );

@@ -1,17 +1,26 @@
-"use client";
+'use client';
 
-import * as React from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import * as React from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,
   Bot,
   LayoutDashboard,
   Leaf,
+  LogOut,
   UserCircle,
-} from "lucide-react";
+} from 'lucide-react';
+import {
+  useFirebase,
+  useUser,
+  useDoc,
+  useMemoFirebase,
+} from '@/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { signOut } from 'firebase/auth';
 
-import { cn } from "@/lib/utils";
+import { cn } from '@/lib/utils';
 import {
   SidebarProvider,
   Sidebar,
@@ -23,21 +32,55 @@ import {
   SidebarInset,
   SidebarTrigger,
   SidebarFooter,
-} from "@/components/ui/sidebar";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { userProfileData } from "@/lib/data";
-import { PlaceHolderImages } from "@/lib/placeholder-images";
+} from '@/components/ui/sidebar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { Button } from '@/components/ui/button';
+import type { UserProfile } from '@/lib/types';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const navItems = [
-  { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { href: "/history", icon: BarChart3, label: "History" },
-  { href: "/recommendations", icon: Bot, label: "Recommendations" },
-  { href: "/profile", icon: UserCircle, label: "Profile" },
+  { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '/history', icon: BarChart3, label: 'History' },
+  { href: '/recommendations', icon: Bot, label: 'Recommendations' },
+  { href: '/profile', icon: UserCircle, label: 'Profile' },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const profileAvatar = PlaceHolderImages.find(p => p.id === 'profile-avatar');
+  const router = useRouter();
+  const { auth, firestore, isUserLoading } = useFirebase();
+  const { user } = useUser();
+  const profileAvatar = PlaceHolderImages.find((p) => p.id === 'profile-avatar');
+
+  const userProfileRef = useMemoFirebase(() => {
+    if (!firestore || !user?.uid) return null;
+    return doc(firestore, 'users', user.uid);
+  }, [firestore, user?.uid]);
+
+  const { data: userProfile, isLoading: isProfileLoading } =
+    useDoc<UserProfile>(userProfileRef);
+
+  React.useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [isUserLoading, user, router]);
+
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+      router.push('/login');
+    }
+  };
+
+  if (isUserLoading || !user) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center">
+        <p>Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -71,16 +114,40 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter>
+          {isProfileLoading ? (
             <div className="flex items-center gap-3">
-                <Avatar className="h-10 w-10">
-                    {profileAvatar && <AvatarImage src={profileAvatar.imageUrl} alt={userProfileData.name} data-ai-hint={profileAvatar.imageHint} />}
-                    <AvatarFallback>{userProfileData.name.charAt(0)}</AvatarFallback>
-                </Avatar>
-                <div className="flex flex-col text-sm">
-                    <span className="font-semibold text-foreground">{userProfileData.name}</span>
-                    <span className="text-muted-foreground">{userProfileData.email}</span>
-                </div>
+              <Skeleton className="h-10 w-10 rounded-full" />
+              <div className="flex flex-col gap-1">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-32" />
+              </div>
             </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <Avatar className="h-10 w-10">
+                {profileAvatar && userProfile && (
+                  <AvatarImage
+                    src={profileAvatar.imageUrl}
+                    alt={userProfile.name}
+                    data-ai-hint={profileAvatar.imageHint}
+                  />
+                )}
+                <AvatarFallback>
+                  {userProfile?.name?.charAt(0) || user?.email?.charAt(0)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col text-sm">
+                <span className="font-semibold text-foreground">
+                  {userProfile?.name || user?.email}
+                </span>
+                <span className="text-muted-foreground">{user?.email}</span>
+              </div>
+            </div>
+          )}
+           <Button variant="ghost" size="sm" onClick={handleLogout} className="mt-2 w-full justify-start">
+            <LogOut />
+            <span>Sign Out</span>
+          </Button>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>

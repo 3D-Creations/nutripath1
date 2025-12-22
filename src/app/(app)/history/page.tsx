@@ -1,9 +1,31 @@
-import { HistoryCharts } from "@/components/history/history-charts";
-import { foodLogData } from "@/lib/data";
+'use client';
+import { HistoryCharts } from '@/components/history/history-charts';
+import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
+import { collection, limit, query, orderBy } from 'firebase/firestore';
+import type { LoggedFood } from '@/lib/types';
+import { subDays, format } from 'date-fns';
 
 export default function HistoryPage() {
-  // In a real app, you would fetch this data for the user
-  const historicalLog = foodLogData;
+  const { firestore, user } = useFirebase();
+
+  // Get food logs from the last 7 days
+  const historicalLogQuery = useMemoFirebase(() => {
+    if (!firestore || !user?.uid) return null;
+    const sevenDaysAgo = format(subDays(new Date(), 7), 'yyyy-MM-dd');
+    const foodLogsRef = collection(firestore, 'users', user.uid, 'foodLogs');
+    return query(
+      foodLogsRef,
+      where('date', '>=', sevenDaysAgo),
+      orderBy('date', 'desc')
+    );
+  }, [firestore, user?.uid]);
+
+  const { data: historicalLog, isLoading } =
+    useCollection<LoggedFood>(historicalLogQuery);
+
+  if (isLoading) {
+    return <div>Loading history...</div>;
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -13,7 +35,7 @@ export default function HistoryPage() {
           Review your trends and habits over time to make informed decisions.
         </p>
       </div>
-      <HistoryCharts log={historicalLog} />
+      <HistoryCharts log={historicalLog || []} />
     </div>
   );
 }

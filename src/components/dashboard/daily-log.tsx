@@ -1,23 +1,29 @@
-"use client";
+'use client';
 
-import { useState, useRef } from "react";
-import { useForm, type SubmitHandler } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { PlusCircle, Trash2, Camera, Loader, ChefHat } from "lucide-react";
-import { format } from "date-fns";
+import { useState, useRef } from 'react';
+import { useForm, type SubmitHandler } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { PlusCircle, Trash2, Camera, Loader, ChefHat } from 'lucide-react';
+import { format } from 'date-fns';
+import {
+  useFirebase,
+  addDocumentNonBlocking,
+  deleteDocumentNonBlocking,
+  useMemoFirebase,
+} from '@/firebase';
+import { collection, doc } from 'firebase/firestore';
 
-import { foodLogData } from "@/lib/data";
-import type { LoggedFood, FoodItem } from "@/lib/types";
-import { identifyFoodAction } from "@/lib/actions";
-import { Button } from "@/components/ui/button";
+import type { LoggedFood, FoodItem } from '@/lib/types';
+import { identifyFoodAction } from '@/lib/actions';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -25,8 +31,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
+} from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
 import {
   Form,
   FormControl,
@@ -34,8 +40,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/components/ui/form";
-import { useToast } from "@/hooks/use-toast";
+} from '@/components/ui/form';
+import { useToast } from '@/hooks/use-toast';
 import {
   Dialog,
   DialogContent,
@@ -43,44 +49,52 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from "@/components/ui/dialog";
-
-const todayStr = format(new Date(), "yyyy-MM-dd");
-const initialLog = foodLogData.filter((item) => item.date === todayStr);
+} from '@/components/ui/dialog';
 
 const logSchema = z.object({
-  name: z.string().min(1, "Food name is required."),
-  quantity: z.string().min(1, "Quantity is required."),
-  calories: z.coerce.number().min(0, "Calories must be a positive number."),
-  protein: z.coerce.number().min(0, "Protein must be a positive number."),
-  carbs: z.coerce.number().min(0, "Carbs must be a positive number."),
-  fat: z.coerce.number().min(0, "Fat must be a positive number."),
+  name: z.string().min(1, 'Food name is required.'),
+  quantity: z.string().min(1, 'Quantity is required.'),
+  calories: z.coerce.number().min(0, 'Calories must be a positive number.'),
+  protein: z.coerce.number().min(0, 'Protein must be a positive number.'),
+  carbs: z.coerce.number().min(0, 'Carbs must be a positive number.'),
+  fat: z.coerce.number().min(0, 'Fat must be a positive number.'),
   preparation: z.string().optional(),
 });
 
 type LogFormValues = z.infer<typeof logSchema>;
 
-export function DailyLog() {
-  const [log, setLog] = useState<LoggedFood[]>(initialLog);
+interface DailyLogProps {
+  log: LoggedFood[] | null;
+}
+
+export function DailyLog({ log }: DailyLogProps) {
   const [isIdentifying, setIsIdentifying] = useState(false);
   const [identifiedFoods, setIdentifiedFoods] = useState<FoodItem[]>([]);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { firestore, user } = useFirebase();
+
+  const foodLogsRef = useMemoFirebase(() => {
+    if (!firestore || !user?.uid) return null;
+    return collection(firestore, 'users', user.uid, 'foodLogs');
+  }, [firestore, user?.uid]);
 
   const form = useForm<LogFormValues>({
     resolver: zodResolver(logSchema),
     defaultValues: {
-      name: "",
-      quantity: "",
+      name: '',
+      quantity: '',
       calories: 0,
       protein: 0,
       carbs: 0,
       fat: 0,
-      preparation: "",
+      preparation: '',
     },
   });
 
-  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -95,77 +109,77 @@ export function DailyLog() {
 
       if (error || !data || !data.foodItems || data.foodItems.length === 0) {
         toast({
-          variant: "destructive",
-          title: "Identification Failed",
+          variant: 'destructive',
+          title: 'Identification Failed',
           description: error || "We couldn't identify any food in the image.",
         });
       } else if (data.foodItems.length === 1) {
         const food = data.foodItems[0];
-        form.setValue("name", food.name);
-        form.setValue("calories", food.calories);
-        form.setValue("protein", food.protein);
-        form.setValue("carbs", food.carbs);
-        form.setValue("fat", food.fat);
-        form.setValue("quantity", "1 serving");
+        form.setValue('name', food.name);
+        form.setValue('calories', food.calories);
+        form.setValue('protein', food.protein);
+        form.setValue('carbs', food.carbs);
+        form.setValue('fat', food.fat);
+        form.setValue('quantity', '1 serving');
         toast({
-          title: "Food Identified!",
+          title: 'Food Identified!',
           description: `We've filled in the details for ${food.name}. Please review and log.`,
         });
       } else {
         setIdentifiedFoods(data.foodItems);
-        toast({
-          title: "Multiple Foods Identified!",
-          description: "Select the items you want to log from the list.",
-        });
       }
       setIsIdentifying(false);
     };
-     if(fileInputRef.current) {
-      fileInputRef.current.value = "";
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
   const handleLogIdentifiedFood = (food: FoodItem) => {
-    const newLogEntry: LoggedFood = {
-      id: Date.now().toString() + food.name,
+     if (!foodLogsRef) return;
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const newLogEntry: Omit<LoggedFood, 'id'> = {
       date: todayStr,
       name: food.name,
-      quantity: "1 serving",
+      quantity: '1 serving',
       calories: food.calories,
       protein: food.protein,
       carbs: food.carbs,
       fat: food.fat,
-      preparation: "Identified from image",
+      preparation: 'Identified from image',
     };
-    setLog((prev) => [...prev, newLogEntry]);
-    setIdentifiedFoods((prev) => prev.filter(f => f.name !== food.name));
+    addDocumentNonBlocking(foodLogsRef, newLogEntry);
+    setIdentifiedFoods((prev) => prev.filter((f) => f.name !== food.name));
     toast({
-      title: "Food Logged",
+      title: 'Food Logged',
       description: `${food.name} has been added to your daily log.`,
     });
-  }
+  };
 
   const onSubmit: SubmitHandler<LogFormValues> = (data) => {
-    const newLogEntry: LoggedFood = {
-      id: Date.now().toString(),
+    if (!foodLogsRef) return;
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const newLogEntry: Omit<LoggedFood, 'id'> = {
       date: todayStr,
       ...data,
-      preparation: data.preparation || "N/A",
+      preparation: data.preparation || 'N/A',
     };
-    setLog((prev) => [...prev, newLogEntry]);
+    addDocumentNonBlocking(foodLogsRef, newLogEntry);
     form.reset();
     toast({
-      title: "Food Logged",
+      title: 'Food Logged',
       description: `${data.name} has been added to your daily log.`,
     });
   };
 
   const deleteItem = (id: string) => {
-    setLog((prev) => prev.filter((item) => item.id !== id));
+    if (!firestore || !user?.uid) return;
+    const docRef = doc(firestore, 'users', user.uid, 'foodLogs', id);
+    deleteDocumentNonBlocking(docRef);
     toast({
-      title: "Item Removed",
-      description: "The food item has been removed from your log.",
-      variant: "destructive",
+      title: 'Item Removed',
+      description: 'The food item has been removed from your log.',
+      variant: 'destructive',
     });
   };
 
@@ -175,13 +189,14 @@ export function DailyLog() {
         <CardHeader>
           <CardTitle>Daily Food Log</CardTitle>
           <CardDescription>
-            Add the food you've eaten today. You can also upload a photo to automatically identify the food.
+            Add the food you&apos;ve eaten today. You can also upload a photo to
+            automatically identify the food.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="mb-6">
-               <div className="mb-4">
+              <div className="mb-4">
                 <input
                   type="file"
                   accept="image/*"
@@ -195,16 +210,17 @@ export function DailyLog() {
                   variant="outline"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isIdentifying}
+                  className="w-full sm:w-auto"
                 >
                   {isIdentifying ? (
                     <Loader className="animate-spin" />
                   ) : (
                     <Camera />
                   )}
-                  {isIdentifying ? "Identifying Food..." : "Log with Photo"}
+                  {isIdentifying ? 'Identifying Food...' : 'Log with Photo'}
                 </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-4">
+              <div className="grid grid-cols-1 gap-4 mb-4 sm:grid-cols-2 md:grid-cols-3">
                 <FormField
                   control={form.control}
                   name="name"
@@ -244,7 +260,7 @@ export function DailyLog() {
                     </FormItem>
                   )}
                 />
-                 <FormField
+                <FormField
                   control={form.control}
                   name="preparation"
                   render={({ field }) => (
@@ -294,7 +310,11 @@ export function DailyLog() {
                   )}
                 />
               </div>
-              <Button type="submit" className="w-full sm:w-auto" disabled={isIdentifying}>
+              <Button
+                type="submit"
+                className="w-full sm:w-auto"
+                disabled={isIdentifying}
+              >
                 <PlusCircle />
                 Add to Log
               </Button>
@@ -313,13 +333,15 @@ export function DailyLog() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {log.length > 0 ? (
+                {log && log.length > 0 ? (
                   log.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">{item.name}</TableCell>
                       <TableCell>{item.quantity}</TableCell>
                       <TableCell>{item.preparation}</TableCell>
-                      <TableCell className="text-right">{item.calories}</TableCell>
+                      <TableCell className="text-right">
+                        {item.calories}
+                      </TableCell>
                       <TableCell className="text-right">
                         <Button
                           variant="ghost"
@@ -343,29 +365,41 @@ export function DailyLog() {
           </div>
         </CardContent>
       </Card>
-      <Dialog open={identifiedFoods.length > 0} onOpenChange={() => setIdentifiedFoods([])}>
+      <Dialog
+        open={identifiedFoods.length > 0}
+        onOpenChange={() => setIdentifiedFoods([])}
+      >
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Identified Foods</DialogTitle>
             <DialogDescription>
-              We found multiple items in your photo. Click &apos;Log&apos; to add them to your daily log.
+              We found multiple items in your photo. Click &apos;Log&apos; to add
+              them to your daily log.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 py-4">
             {identifiedFoods.map((food, index) => (
-              <div key={index} className="flex items-center justify-between p-2 rounded-md border">
+              <div
+                key={index}
+                className="flex items-center justify-between rounded-md border p-2"
+              >
                 <div>
                   <h4 className="font-semibold">{food.name}</h4>
                   <p className="text-sm text-muted-foreground">
-                    {food.calories} kcal, P: {food.protein}g, C: {food.carbs}g, F: {food.fat}g
+                    {food.calories} kcal, P: {food.protein}g, C: {food.carbs}g,
+                    F: {food.fat}g
                   </p>
                 </div>
-                <Button size="sm" onClick={() => handleLogIdentifiedFood(food)}><ChefHat /> Log</Button>
+                <Button size="sm" onClick={() => handleLogIdentifiedFood(food)}>
+                  <ChefHat /> Log
+                </Button>
               </div>
             ))}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIdentifiedFoods([])}>Close</Button>
+            <Button variant="outline" onClick={() => setIdentifiedFoods([])}>
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

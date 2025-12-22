@@ -1,29 +1,63 @@
-"use client";
+'use client';
 
-import { useForm, type SubmitHandler } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Save } from "lucide-react";
-import Image from "next/image";
+import { useForm, type SubmitHandler } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Save } from 'lucide-react';
+import Image from 'next/image';
+import { useEffect } from 'react';
+import {
+  useFirebase,
+  useDoc,
+  setDocumentNonBlocking,
+  useMemoFirebase,
+} from '@/firebase';
+import { doc } from 'firebase/firestore';
 
-import { userProfileData } from "@/lib/data";
-import { PlaceHolderImages } from "@/lib/placeholder-images";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { useToast } from "@/hooks/use-toast";
+import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { useToast } from '@/hooks/use-toast';
+import type { UserProfile } from '@/lib/types';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const profileSchema = z.object({
-  name: z.string().min(1, "Name is required."),
-  email: z.string().email("Invalid email address."),
-  age: z.coerce.number().min(1, "Age is required."),
-  weight: z.coerce.number().min(1, "Weight is required."),
-  height: z.coerce.number().min(1, "Height is required."),
-  activityLevel: z.enum(['sedentary', 'light', 'moderate', 'active', 'very-active']),
-  dietaryGoals: z.string().min(1, "Dietary goals are required."),
+  name: z.string().min(1, 'Name is required.'),
+  email: z.string().email('Invalid email address.'),
+  age: z.coerce.number().min(1, 'Age is required.'),
+  weight: z.coerce.number().min(1, 'Weight is required.'),
+  height: z.coerce.number().min(1, 'Height is required.'),
+  activityLevel: z.enum([
+    'sedentary',
+    'light',
+    'moderate',
+    'active',
+    'very-active',
+  ]),
+  dietaryGoals: z.string().min(1, 'Dietary goals are required.'),
   healthRestrictions: z.string().optional(),
   dietaryPreferences: z.string().optional(),
 });
@@ -32,20 +66,57 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export default function ProfilePage() {
   const { toast } = useToast();
-  const profileAvatar = PlaceHolderImages.find((p) => p.id === "profile-avatar");
+  const { firestore, user } = useFirebase();
+  const profileAvatar = PlaceHolderImages.find((p) => p.id === 'profile-avatar');
+
+  const userProfileRef = useMemoFirebase(() => {
+    if (!firestore || !user?.uid) return null;
+    return doc(firestore, 'users', user.uid);
+  }, [firestore, user?.uid]);
+
+  const { data: userProfile, isLoading } = useDoc<UserProfile>(userProfileRef);
 
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: userProfileData,
+    defaultValues: {
+      name: '',
+      email: '',
+      age: 0,
+      weight: 0,
+      height: 0,
+      activityLevel: 'moderate',
+      dietaryGoals: '',
+      healthRestrictions: '',
+      dietaryPreferences: '',
+    },
   });
 
+  useEffect(() => {
+    if (userProfile) {
+      form.reset(userProfile);
+    }
+    if (user?.email && !form.getValues('email')) {
+      form.setValue('email', user.email);
+    }
+    if (user?.displayName && !form.getValues('name')) {
+      form.setValue('name', user.displayName);
+    }
+  }, [userProfile, user, form]);
+
   const onSubmit: SubmitHandler<ProfileFormValues> = (data) => {
-    console.log("Profile updated:", data);
+    if (!userProfileRef) return;
+
+    setDocumentNonBlocking(userProfileRef, data, { merge: true });
+
     toast({
-      title: "Profile Saved",
-      description: "Your profile information has been successfully updated.",
+      title: 'Profile Saved',
+      description: 'Your profile information has been successfully updated.',
     });
   };
+
+  if (isLoading) {
+    return <Skeleton className="h-[500px] w-full" />;
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -80,7 +151,7 @@ export default function ProfilePage() {
                 <Button variant="outline">Change Photo</Button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="name"
@@ -101,7 +172,12 @@ export default function ProfilePage() {
                     <FormItem>
                       <FormLabel>Email Address</FormLabel>
                       <FormControl>
-                        <Input type="email" placeholder="your.email@example.com" {...field} />
+                        <Input
+                          type="email"
+                          placeholder="your.email@example.com"
+                          {...field}
+                          readOnly
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -152,18 +228,34 @@ export default function ProfilePage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Activity Level</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select
+                        onValueChange={field.onChange}
+                        defaultValue={field.value}
+                        value={field.value}
+                      >
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select your activity level" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="sedentary">Sedentary (little to no exercise)</SelectItem>
-                          <SelectItem value="light">Lightly Active (light exercise/sports 1-3 days/week)</SelectItem>
-                          <SelectItem value="moderate">Moderately Active (moderate exercise/sports 3-5 days/week)</SelectItem>
-                          <SelectItem value="active">Very Active (hard exercise/sports 6-7 days a week)</SelectItem>
-                          <SelectItem value="very-active">Extra Active (very hard exercise & physical job)</SelectItem>
+                          <SelectItem value="sedentary">
+                            Sedentary (little to no exercise)
+                          </SelectItem>
+                          <SelectItem value="light">
+                            Lightly Active (light exercise/sports 1-3
+                            days/week)
+                          </SelectItem>
+                          <SelectItem value="moderate">
+                            Moderately Active (moderate exercise/sports 3-5
+                            days/week)
+                          </SelectItem>
+                          <SelectItem value="active">
+                            Very Active (hard exercise/sports 6-7 days a week)
+                          </SelectItem>
+                          <SelectItem value="very-active">
+                            Extra Active (very hard exercise & physical job)
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -179,7 +271,10 @@ export default function ProfilePage() {
                   <FormItem>
                     <FormLabel>Dietary Goals</FormLabel>
                     <FormControl>
-                      <Textarea placeholder="e.g., Lose 5kg, increase muscle mass" {...field} />
+                      <Textarea
+                        placeholder="e.g., Lose 5kg, increase muscle mass"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -193,7 +288,10 @@ export default function ProfilePage() {
                   <FormItem>
                     <FormLabel>Health Restrictions</FormLabel>
                     <FormControl>
-                      <Textarea placeholder="e.g., Lactose intolerant, gluten-free" {...field} />
+                      <Textarea
+                        placeholder="e.g., Lactose intolerant, gluten-free"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -207,7 +305,10 @@ export default function ProfilePage() {
                   <FormItem>
                     <FormLabel>Dietary Preferences</FormLabel>
                     <FormControl>
-                      <Textarea placeholder="e.g., Vegetarian, prefer low-carb meals" {...field} />
+                      <Textarea
+                        placeholder="e.g., Vegetarian, prefer low-carb meals"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

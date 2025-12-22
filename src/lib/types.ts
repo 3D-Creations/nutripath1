@@ -1,4 +1,5 @@
 export type UserProfile = {
+  id?: string; // UID from Firebase Auth
   name: string;
   email: string;
   age: number;
@@ -19,7 +20,7 @@ export type FoodItem = {
 };
 
 export type LoggedFood = {
-  id: string;
+  id: string; // Document ID from Firestore
   name:string;
   quantity: string;
   date: string; // YYYY-MM-DD
