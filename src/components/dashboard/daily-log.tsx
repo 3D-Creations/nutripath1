@@ -204,12 +204,12 @@ export function DailyLog() {
                   {isIdentifying ? "Identifying Food..." : "Log with Photo"}
                 </Button>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-4">
                 <FormField
                   control={form.control}
                   name="name"
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="sm:col-span-2 md:col-span-1">
                       <FormLabel>Food Name</FormLabel>
                       <FormControl>
                         <Input placeholder="e.g., Apple" {...field} />
