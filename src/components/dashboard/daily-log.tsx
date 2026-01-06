@@ -67,6 +67,49 @@ interface DailyLogProps {
   log: LoggedFood[] | null;
 }
 
+const MAX_IMAGE_DIMENSION = 1024; // Max width/height of 1024px
+const IMAGE_QUALITY = 0.7; // 70% quality JPEG
+
+const compressImage = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target?.result as string;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let { width, height } = img;
+
+        if (width > height) {
+          if (width > MAX_IMAGE_DIMENSION) {
+            height = Math.round((height * MAX_IMAGE_DIMENSION) / width);
+            width = MAX_IMAGE_DIMENSION;
+          }
+        } else {
+          if (height > MAX_IMAGE_DIMENSION) {
+            width = Math.round((width * MAX_IMAGE_DIMENSION) / height);
+            height = MAX_IMAGE_DIMENSION;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          return reject(new Error('Could not get canvas context'));
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+
+        resolve(canvas.toDataURL('image/jpeg', IMAGE_QUALITY));
+      };
+      img.onerror = (error) => reject(error);
+    };
+    reader.onerror = (error) => reject(error);
+  });
+};
+
+
 export function DailyLog({ log }: DailyLogProps) {
   const [isIdentifying, setIsIdentifying] = useState(false);
   const [identifiedFoods, setIdentifiedFoods] = useState<FoodItem[]>([]);
@@ -101,10 +144,8 @@ export function DailyLog({ log }: DailyLogProps) {
     setIsIdentifying(true);
     form.reset();
 
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = async () => {
-      const dataUri = reader.result as string;
+    try {
+      const dataUri = await compressImage(file);
       const { data, error } = await identifyFoodAction(dataUri);
 
       if (error || !data || !data.foodItems || data.foodItems.length === 0) {
@@ -128,10 +169,18 @@ export function DailyLog({ log }: DailyLogProps) {
       } else {
         setIdentifiedFoods(data.foodItems);
       }
+    } catch (err) {
+       toast({
+          variant: 'destructive',
+          title: 'Image Processing Failed',
+          description: 'There was an error processing your image. Please try again.',
+        });
+        console.error(err);
+    } finally {
       setIsIdentifying(false);
-    };
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
   };
 
