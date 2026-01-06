@@ -19,6 +19,7 @@ import {
 } from '@/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
+import Image from 'next/image';
 
 import { cn } from '@/lib/utils';
 import {
@@ -34,7 +35,6 @@ import {
   SidebarFooter,
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { Button } from '@/components/ui/button';
 import type { UserProfile } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -51,7 +51,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { auth, firestore, isUserLoading } = useFirebase();
   const { user } = useUser();
-  const profileAvatar = PlaceHolderImages.find((p) => p.id === 'profile-avatar');
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null;
@@ -125,11 +124,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           ) : (
             <div className="flex items-center gap-3">
               <Avatar className="h-10 w-10">
-                {profileAvatar && userProfile && (
+                {userProfile?.avatarUrl && (
                   <AvatarImage
-                    src={profileAvatar.imageUrl}
+                    src={userProfile.avatarUrl}
                     alt={userProfile.name}
-                    data-ai-hint={profileAvatar.imageHint}
                   />
                 )}
                 <AvatarFallback>

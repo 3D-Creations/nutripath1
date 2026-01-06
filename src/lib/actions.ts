@@ -2,6 +2,7 @@
 
 import { getDietaryRecommendations } from '@/ai/flows/personalized-dietary-recommendations';
 import { identifyFoodFromImage, IdentifyFoodFromImageOutput } from '@/ai/flows/identify-food-from-image';
+import { generateAvatar } from '@/ai/flows/generate-avatar';
 import { z } from 'zod';
 
 const ActionStateSchema = z.object({
@@ -47,4 +48,20 @@ export async function identifyFoodAction(photoDataUri: string): Promise<{ data: 
         console.error(error);
         return { data: null, error: "Could not identify food from image. Please try again." };
     }
+}
+
+export async function generateAvatarAction(
+  previousState: { avatarUrl?: string; error?: string },
+  formData: FormData
+): Promise<{ avatarUrl?: string; error?: string }> {
+  try {
+    const result = await generateAvatar();
+    if (!result.avatarDataUri) {
+      return { error: 'The AI failed to generate an avatar. Please try again.' };
+    }
+    return { avatarUrl: result.avatarDataUri };
+  } catch (error) {
+    console.error(error);
+    return { error: 'An unexpected error occurred while generating the avatar.' };
+  }
 }

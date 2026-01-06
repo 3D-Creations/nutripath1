@@ -3,9 +3,9 @@
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Save } from 'lucide-react';
+import { Save, Bot, Loader } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect } from 'react';
+import { useEffect, useState, useActionState } from 'react';
 import {
   useFirebase,
   useDoc,
@@ -14,7 +14,7 @@ import {
 } from '@/firebase';
 import { doc } from 'firebase/firestore';
 
-import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { generateAvatarAction } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -60,14 +60,41 @@ const profileSchema = z.object({
   dietaryGoals: z.string().min(1, 'Dietary goals are required.'),
   healthRestrictions: z.string().optional(),
   dietaryPreferences: z.string().optional(),
+  avatarUrl: z.string().optional(),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
+function GenerateAvatarButton() {
+  const { pending } = useActionState(generateAvatarAction, {
+    avatarUrl: '',
+    error: '',
+  });
+
+  return (
+    <Button type="submit" disabled={pending}>
+      {pending ? (
+        <>
+          <Loader className="animate-spin" />
+          Generating...
+        </>
+      ) : (
+        <>
+          <Bot />
+          Generate Avatar
+        </>
+      )}
+    </Button>
+  );
+}
+
 export default function ProfilePage() {
   const { toast } = useToast();
   const { firestore, user } = useFirebase();
-  const profileAvatar = PlaceHolderImages.find((p) => p.id === 'profile-avatar');
+  const [avatarActionState, avatarFormAction, isAvatarPending] = useActionState(
+    generateAvatarAction,
+    { avatarUrl: '', error: '' }
+  );
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null;
@@ -88,6 +115,8 @@ export default function ProfilePage() {
       dietaryGoals: '',
       healthRestrictions: '',
       dietaryPreferences: '',
+      avatarUrl:
+        'https://images.unsplash.com/photo-1531123414780-f74242c2b052?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwxMHx8cGVyc29uJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzY2MTc2MjgxfDA&ixlib=rb-4.1.0&q=80&w=1080',
     },
   });
 
@@ -103,15 +132,26 @@ export default function ProfilePage() {
     }
   }, [userProfile, user, form]);
 
+  useEffect(() => {
+    if (avatarActionState.avatarUrl) {
+      form.setValue('avatarUrl', avatarActionState.avatarUrl);
+      toast({
+        title: 'Avatar Generated!',
+        description: 'Your new avatar has been set.',
+      });
+    } else if (avatarActionState.error) {
+      toast({
+        variant: 'destructive',
+        title: 'Avatar Generation Failed',
+        description: avatarActionState.error,
+      });
+    }
+  }, [avatarActionState, form, toast]);
+
   const onSubmit: SubmitHandler<ProfileFormValues> = (data) => {
     if (!userProfileRef || !user) return;
 
-    const profileDataWithId: UserProfile = {
-      ...data,
-      id: user.uid,
-    };
-
-    setDocumentNonBlocking(userProfileRef, profileDataWithId, { merge: true });
+    setDocumentNonBlocking(userProfileRef, { ...data, id: user.uid }, { merge: true });
 
     toast({
       title: 'Profile Saved',
@@ -140,22 +180,33 @@ export default function ProfilePage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="mb-8 flex items-center gap-6">
+            <Image
+              src={form.watch('avatarUrl')!}
+              alt="Profile Avatar"
+              width={100}
+              height={100}
+              className="rounded-full object-cover"
+              unoptimized // Required for data URIs from Genkit
+            />
+            <form action={avatarFormAction}>
+              <Button type="submit" disabled={isAvatarPending}>
+                {isAvatarPending ? (
+                  <>
+                    <Loader className="animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Bot />
+                    Generate New Avatar
+                  </>
+                )}
+              </Button>
+            </form>
+          </div>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-              <div className="flex items-center gap-6">
-                {profileAvatar && (
-                  <Image
-                    src={profileAvatar.imageUrl}
-                    alt="Profile Avatar"
-                    width={100}
-                    height={100}
-                    className="rounded-full"
-                    data-ai-hint={profileAvatar.imageHint}
-                  />
-                )}
-                <Button variant="outline">Change Photo</Button>
-              </div>
-
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <FormField
                   control={form.control}

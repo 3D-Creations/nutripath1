@@ -9,6 +9,7 @@ export type UserProfile = {
   dietaryGoals: string;
   healthRestrictions: string;
   dietaryPreferences: string;
+  avatarUrl?: string;
 };
 
 export type FoodItem = {
