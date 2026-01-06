@@ -1,6 +1,7 @@
 'use client';
 
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState } from 'react';
+import { useFormStatus } from 'react-dom';
 import { Bot, Loader, Send } from 'lucide-react';
 import { getRecommendationsAction, type ActionState } from '@/lib/actions';
 import { useCollection, useDoc, useFirebase, useMemoFirebase } from '@/firebase';
@@ -85,7 +86,7 @@ function SubmitButton() {
 export default function RecommendationsPage() {
   const { user, firestore } = useFirebase();
   const initialState: ActionState = {};
-  const [state, formAction] = useFormState(
+  const [state, formAction] = useActionState(
     getRecommendationsAction,
     initialState
   );
