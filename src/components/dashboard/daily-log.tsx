@@ -136,9 +136,10 @@ export function DailyLog({ log }: DailyLogProps) {
   };
 
   const handleLogIdentifiedFood = (food: FoodItem) => {
-     if (!foodLogsRef) return;
+     if (!foodLogsRef || !user?.uid) return;
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     const newLogEntry: Omit<LoggedFood, 'id'> = {
+      userId: user.uid,
       date: todayStr,
       name: food.name,
       quantity: '1 serving',
@@ -157,9 +158,10 @@ export function DailyLog({ log }: DailyLogProps) {
   };
 
   const onSubmit: SubmitHandler<LogFormValues> = (data) => {
-    if (!foodLogsRef) return;
+    if (!foodLogsRef || !user?.uid) return;
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     const newLogEntry: Omit<LoggedFood, 'id'> = {
+      userId: user.uid,
       date: todayStr,
       ...data,
       preparation: data.preparation || 'N/A',

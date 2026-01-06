@@ -21,6 +21,7 @@ export type FoodItem = {
 
 export type LoggedFood = {
   id: string; // Document ID from Firestore
+  userId: string;
   name:string;
   quantity: string;
   date: string; // YYYY-MM-DD
