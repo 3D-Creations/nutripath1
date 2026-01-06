@@ -108,6 +108,7 @@ export default function LoginPage() {
 
       // Create user profile in Firestore
       const userProfile: UserProfile = {
+        id: user.uid,
         name: data.name,
         email: data.email,
         age: 0,

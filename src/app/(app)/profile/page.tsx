@@ -104,9 +104,14 @@ export default function ProfilePage() {
   }, [userProfile, user, form]);
 
   const onSubmit: SubmitHandler<ProfileFormValues> = (data) => {
-    if (!userProfileRef) return;
+    if (!userProfileRef || !user) return;
 
-    setDocumentNonBlocking(userProfileRef, data, { merge: true });
+    const profileDataWithId: UserProfile = {
+      ...data,
+      id: user.uid,
+    };
+
+    setDocumentNonBlocking(userProfileRef, profileDataWithId, { merge: true });
 
     toast({
       title: 'Profile Saved',

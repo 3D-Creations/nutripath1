@@ -1,5 +1,5 @@
 export type UserProfile = {
-  id?: string; // UID from Firebase Auth
+  id: string; // UID from Firebase Auth
   name: string;
   email: string;
   age: number;
