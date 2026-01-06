@@ -191,7 +191,7 @@ export function DailyLog({ log }: DailyLogProps) {
         <CardHeader>
           <CardTitle>Daily Food Log</CardTitle>
           <CardDescription>
-            Add the food you&apos;ve eaten today. You can also upload a photo to
+            Add the food you've eaten today. You can also upload a photo to
             automatically identify the food.
           </CardDescription>
         </CardHeader>
@@ -202,6 +202,7 @@ export function DailyLog({ log }: DailyLogProps) {
                 <input
                   type="file"
                   accept="image/*"
+                  capture="environment"
                   className="hidden"
                   ref={fileInputRef}
                   onChange={handleImageUpload}
