@@ -3,9 +3,9 @@
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Save, Bot, Loader } from 'lucide-react';
+import { Save, Loader, Upload } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect, useState, useActionState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   useFirebase,
   useDoc,
@@ -14,7 +14,6 @@ import {
 } from '@/firebase';
 import { doc } from 'firebase/firestore';
 
-import { generateAvatarAction } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -65,36 +64,10 @@ const profileSchema = z.object({
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
-function GenerateAvatarButton() {
-  const { pending } = useActionState(generateAvatarAction, {
-    avatarUrl: '',
-    error: '',
-  });
-
-  return (
-    <Button type="submit" disabled={pending}>
-      {pending ? (
-        <>
-          <Loader className="animate-spin" />
-          Generating...
-        </>
-      ) : (
-        <>
-          <Bot />
-          Generate Avatar
-        </>
-      )}
-    </Button>
-  );
-}
-
 export default function ProfilePage() {
   const { toast } = useToast();
   const { firestore, user } = useFirebase();
-  const [avatarActionState, avatarFormAction, isAvatarPending] = useActionState(
-    generateAvatarAction,
-    { avatarUrl: '', error: '' }
-  );
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null;
@@ -130,22 +103,29 @@ export default function ProfilePage() {
       form.setValue('name', user.displayName);
     }
   }, [userProfile, user, form]);
+  
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
 
-  useEffect(() => {
-    if (avatarActionState.avatarUrl) {
-      form.setValue('avatarUrl', avatarActionState.avatarUrl);
-      toast({
-        title: 'Avatar Generated!',
-        description: 'Your new avatar has been set.',
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => {
+      const dataUri = reader.result as string;
+      form.setValue('avatarUrl', dataUri);
+       toast({
+        title: 'Avatar Updated',
+        description: 'Your new avatar is ready. Click "Save Changes" to apply it.',
       });
-    } else if (avatarActionState.error) {
-      toast({
+    };
+    reader.onerror = () => {
+       toast({
         variant: 'destructive',
-        title: 'Avatar Generation Failed',
-        description: avatarActionState.error,
+        title: 'Image Upload Failed',
+        description: 'There was an error reading the image file.',
       });
     }
-  }, [avatarActionState, form, toast]);
+  };
 
   const onSubmit: SubmitHandler<ProfileFormValues> = (data) => {
     if (!userProfileRef || !user) return;
@@ -181,37 +161,33 @@ export default function ProfilePage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="mb-8 flex items-center gap-6">
-            {watchedAvatarUrl ? (
-              <Image
-                src={watchedAvatarUrl}
-                alt="Profile Avatar"
-                width={100}
-                height={100}
-                className="rounded-full object-cover"
-                unoptimized // Required for data URIs from Genkit
-              />
-            ) : (
-              <Skeleton className="h-[100px] w-[100px] rounded-full" />
-            )}
-            <form action={avatarFormAction}>
-              <Button type="submit" disabled={isAvatarPending}>
-                {isAvatarPending ? (
-                  <>
-                    <Loader className="animate-spin" />
-                    Generating...
-                  </>
-                ) : (
-                  <>
-                    <Bot />
-                    Generate New Avatar
-                  </>
-                )}
-              </Button>
-            </form>
-          </div>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+              <div className="mb-8 flex items-center gap-6">
+                {watchedAvatarUrl ? (
+                  <Image
+                    src={watchedAvatarUrl}
+                    alt="Profile Avatar"
+                    width={100}
+                    height={100}
+                    className="rounded-full object-cover"
+                    unoptimized // Required for data URIs
+                  />
+                ) : (
+                  <Skeleton className="h-[100px] w-[100px] rounded-full" />
+                )}
+                 <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  ref={fileInputRef}
+                  onChange={handleImageUpload}
+                />
+                <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()}>
+                    <Upload />
+                    Upload Photo
+                </Button>
+              </div>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <FormField
                   control={form.control}
