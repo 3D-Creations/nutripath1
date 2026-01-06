@@ -33,6 +33,7 @@ import {
   SidebarInset,
   SidebarTrigger,
   SidebarFooter,
+  useSidebar,
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -46,11 +47,12 @@ const navItems = [
   { href: '/profile', icon: UserCircle, label: 'Profile' },
 ];
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { auth, firestore, isUserLoading } = useFirebase();
   const { user } = useUser();
+  const { setOpenMobile } = useSidebar();
 
   const userProfileRef = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null;
@@ -73,6 +75,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const handleNavClick = () => {
+    setOpenMobile(false);
+  };
+
   if (isUserLoading || !user) {
     return (
       <div className="flex h-screen w-screen items-center justify-center">
@@ -80,9 +86,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-
+  
   return (
-    <SidebarProvider>
+    <>
       <Sidebar>
         <SidebarHeader>
           <div className="flex items-center gap-2">
@@ -102,6 +108,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   asChild
                   isActive={pathname.startsWith(item.href)}
                   tooltip={item.label}
+                  onClick={handleNavClick}
                 >
                   <Link href={item.href}>
                     <item.icon />
@@ -158,6 +165,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </header>
         <main className="flex-1 p-4 sm:p-6">{children}</main>
       </SidebarInset>
+    </>
+  )
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppLayoutContent>{children}</AppLayoutContent>
     </SidebarProvider>
   );
 }
