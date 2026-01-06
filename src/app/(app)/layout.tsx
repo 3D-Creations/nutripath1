@@ -96,7 +96,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
               <Leaf className="h-5 w-5 text-primary-foreground" />
             </div>
             <span className="text-lg font-semibold text-foreground">
-              NutriTrack
+              NutriPath
             </span>
           </div>
         </SidebarHeader>
@@ -160,7 +160,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
           <SidebarTrigger />
           <div className="flex items-center gap-2 font-semibold">
             <Leaf className="h-6 w-6 text-primary" />
-            NutriTrack
+            NutriPath
           </div>
         </header>
         <main className="flex-1 p-4 sm:p-6">{children}</main>

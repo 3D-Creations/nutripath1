@@ -150,7 +150,7 @@ export default function LoginPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary">
               <Leaf className="h-8 w-8 text-primary-foreground" />
             </div>
-            <h1 className="text-3xl font-bold">NutriTrack</h1>
+            <h1 className="text-3xl font-bold">NutriPath</h1>
             <p className="text-muted-foreground">Your personal nutrition companion.</p>
         </div>
 

@@ -4,7 +4,7 @@ import { FirebaseClientProvider } from "@/firebase";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NutriTrack",
+  title: "NutriPath",
   description:
     "A comprehensive web application for personalized nutrition tracking and dietary recommendations.",
 };
