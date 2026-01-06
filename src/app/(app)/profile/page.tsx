@@ -115,8 +115,7 @@ export default function ProfilePage() {
       dietaryGoals: '',
       healthRestrictions: '',
       dietaryPreferences: '',
-      avatarUrl:
-        'https://images.unsplash.com/photo-1531123414780-f74242c2b052?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwxMHx8cGVyc29uJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzY2MTc2MjgxfDA&ixlib=rb-4.1.0&q=80&w=1080',
+      avatarUrl: '',
     },
   });
 
@@ -159,6 +158,8 @@ export default function ProfilePage() {
     });
   };
 
+  const watchedAvatarUrl = form.watch('avatarUrl');
+
   if (isLoading) {
     return <Skeleton className="h-[500px] w-full" />;
   }
@@ -181,14 +182,18 @@ export default function ProfilePage() {
         </CardHeader>
         <CardContent>
           <div className="mb-8 flex items-center gap-6">
-            <Image
-              src={form.watch('avatarUrl')!}
-              alt="Profile Avatar"
-              width={100}
-              height={100}
-              className="rounded-full object-cover"
-              unoptimized // Required for data URIs from Genkit
-            />
+            {watchedAvatarUrl ? (
+              <Image
+                src={watchedAvatarUrl}
+                alt="Profile Avatar"
+                width={100}
+                height={100}
+                className="rounded-full object-cover"
+                unoptimized // Required for data URIs from Genkit
+              />
+            ) : (
+              <Skeleton className="h-[100px] w-[100px] rounded-full" />
+            )}
             <form action={avatarFormAction}>
               <Button type="submit" disabled={isAvatarPending}>
                 {isAvatarPending ? (
